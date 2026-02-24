@@ -1,62 +1,75 @@
 # E-Situation
 
 ## Overview
-E-Situation is a native **Android mobile application** built with **Kotlin** and **Jetpack Compose**. It connects to a backend REST API to display and manage "situations" (financial/operational records).
+E-Situation is a **cross-platform mobile app** built with **React Native + Expo** (TypeScript). It connects to a backend REST API to display and manage financial/operational "situations" records. The app runs on iOS, Android, and the web (previewed here in Replit via Expo's Metro web bundler).
 
-Since Android apps cannot run as web servers, a lightweight Node.js web server (`server.js`) is used in the Replit environment to serve a source code browser UI on port 5000.
+Originally a native Android/Kotlin/Compose app, it has been fully ported to React Native + Expo for cross-platform support.
 
 ## Architecture
 
-- **Platform:** Android (Kotlin + Jetpack Compose)
-- **Package:** `com.andzoa.app`
-- **Min SDK:** API 26 (Android 8.0)
-- **Target SDK:** API 36
-- **Build system:** Gradle 9.1 + Android Gradle Plugin 9.0
-- **Backend API base URL:** `http://172.16.2.35:8080/` (configured via `BuildConfig.API_BASE_URL`)
-- **HTTP client:** Retrofit 2 + OkHttp 4
+- **Platform:** React Native + Expo (TypeScript)
+- **Web bundler:** Metro (Expo SDK 52)
+- **Navigation:** React Navigation (Drawer navigator)
+- **HTTP client:** axios with JWT Bearer token interceptor
+- **Token storage:** expo-secure-store (iOS/Android) / localStorage (Web)
+- **Backend API base URL:** `http://172.16.2.35:8080/` (in `src/constants/api.ts`)
 
 ## Project Structure
 
 ```
-app/src/main/java/com/andzoa/app/
-├── MainActivity.kt           — Entry point, navigation drawer, auth flow
+App.tsx                    — Root component
+index.js                   — Expo entry point (registerRootComponent)
+app.json                   — Expo config (bundleIdentifier, slug, web bundler)
+metro.config.js            — Metro bundler config (CSS enabled)
+src/
+├── constants/
+│   └── api.ts             — API_BASE_URL constant
+├── theme/
+│   └── colors.ts          — Color palette (green/gold brand colors)
+├── utils/
+│   └── inputSecurity.ts   — Input sanitization helpers
 ├── network/
-│   ├── ApiClient.kt          — Retrofit/OkHttp setup, token storage (EncryptedSharedPreferences)
-│   ├── AuthApi.kt            — Login/logout API calls
-│   ├── SituationApi.kt       — Fetch situations list
-│   └── BeFileApi.kt          — Download BE documents
-├── ui/
-│   ├── screens/
-│   │   ├── SplashScreen.kt   — Startup splash
-│   │   ├── LoginScreen.kt    — Auth screen
-│   │   ├── HomeScreen.kt     — Home dashboard
-│   │   ├── SituationsScreen.kt — List/filter/paginate situations
-│   │   └── SettingsScreen.kt — App settings
-│   └── theme/
-│       ├── Theme.kt, Color.kt, Type.kt, DesignTokens.kt
-└── security/
-    └── InputSecurity.kt      — Input sanitization helpers
+│   ├── apiClient.ts       — axios instance, token interceptor, secure storage
+│   ├── authApi.ts         — login/logout, AuthResult type
+│   ├── situationApi.ts    — fetchSituations, parseSituations, SituationItem
+│   └── beFileApi.ts       — BE file download/share
+├── screens/
+│   ├── SplashScreen.tsx   — Animated logo splash (1.5s)
+│   ├── LoginScreen.tsx    — Auth screen with show/hide password
+│   ├── HomeScreen.tsx     — Welcome dashboard
+│   ├── SituationsScreen.tsx — List/filter/paginate situations + BE file download
+│   └── SettingsScreen.tsx — Shows API base URL
+└── navigation/
+    └── AppNavigator.tsx   — Drawer nav, auth flow, session management
 ```
 
-## Replit Setup
-
-- **Workflow:** `node server.js` — serves a project info/source browser at port 5000
-- **Java:** GraalVM 22.3 (JDK 19) installed
-- **Node.js:** v20 installed
-
-## Building the Android App
-
-The Android app requires the Android SDK (not available in Replit's default environment). To build:
+## Running the App
 
 ```bash
-./gradlew assembleDebug   # Requires ANDROID_HOME or local.properties sdk.dir
+# Web preview (Replit)
+EXPO_NO_TELEMETRY=1 npx expo start --web --port 5000 --host lan
+
+# Android (requires Android SDK)
+npx expo run:android
+
+# iOS (requires macOS + Xcode)
+npx expo run:ios
+
+# Expo Go (scan QR code with Expo Go app)
+npx expo start
 ```
 
-## Dependencies
+## Key Features
+- Splash screen with animated logo pulse
+- Login with JWT token storage (encrypted on native, localStorage on web)
+- Session persistence across app restarts
+- Situations list with filtering (beneficiaire, date, status) and pagination (25/page)
+- BE document download/share on iOS/Android; opens in new tab on web
+- Drawer navigation with Home, Situations, Settings, Logout
+- Automatic session expiry handling redirects to login
 
-Key libraries:
-- `androidx.compose.bom:2024.09.00` — Jetpack Compose BOM
-- `retrofit2:2.11.0` — REST client
-- `okhttp3:4.12.0` — HTTP client
-- `androidx.security:security-crypto:1.1.0-alpha06` — Encrypted token storage
-- `material-icons-extended` — Material icons
+## API Endpoints Used
+- `POST api/auth/login` — Login (returns accessToken, expiresInSeconds)
+- `GET api/situations` — List all situations
+- `GET api/be-files/situation/{id}?download=true` — Download BE file by situation ID
+- `GET api/be-files/{beRef}?download=true` — Download BE file by reference

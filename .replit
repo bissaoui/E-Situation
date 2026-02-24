@@ -21,18 +21,22 @@ args = "Start application"
 name = "Start application"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "node server.js"
-waitForPort = 5000
-
 [workflows.workflow.metadata]
 outputType = "webview"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "EXPO_NO_TELEMETRY=1 npx expo start --web --port 5000 --host lan"
+waitForPort = 5000
 
 [[ports]]
 localPort = 5000
 externalPort = 80
 
+[[ports]]
+localPort = 19006
+externalPort = 3000
+
 [deployment]
 deploymentTarget = "autoscale"
-run = ["node", "server.js"]
+run = ["npx", "expo", "start", "--web", "--port", "5000", "--host", "lan", "--non-interactive"]
