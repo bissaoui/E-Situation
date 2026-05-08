@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Modal,
   ScrollView,
+  TextInput,
   Platform,
   Alert,
 } from 'react-native';
@@ -29,27 +30,35 @@ function isPaidStatus(status: string): boolean {
 
 interface Props {
   onAuthExpired: () => void;
+  currentUserRole: string;
 }
 
-export default function SituationsScreen({ onAuthExpired }: Props) {
+function canSeeRestrictedSituationFields(role: string): boolean {
+  const normalizedRole = (role || '').trim().toUpperCase().replace(/^ROLE_/, '');
+  return normalizedRole === 'ADMIN' || normalizedRole === 'DG' || normalizedRole === 'DAF';
+}
+
+export default function SituationsScreen({ onAuthExpired, currentUserRole }: Props) {
   const [uiState, setUiState] = useState<UiState>({ kind: 'loading' });
   const [currentPage, setCurrentPage] = useState(1);
   const [filterVisible, setFilterVisible] = useState(false);
   const [detailsItem, setDetailsItem] = useState<SituationItem | null>(null);
+  const [beneficiaireQuery, setBeneficiaireQuery] = useState('');
+  const [isBeneficiaireDropdownOpen, setBeneficiaireDropdownOpen] = useState(false);
 
   const [appliedBeneficiaire, setAppliedBeneficiaire] = useState('');
   const [appliedDate, setAppliedDate] = useState('');
-  const [appliedStatus, setAppliedStatus] = useState('All');
+  const [appliedStatus, setAppliedStatus] = useState('Tous');
 
   const [draftBeneficiaire, setDraftBeneficiaire] = useState('');
-  const [draftStatus, setDraftStatus] = useState('All');
+  const [draftStatus, setDraftStatus] = useState('Tous');
 
   const load = useCallback(async () => {
     setUiState({ kind: 'loading' });
     const result = await fetchSituations();
     if (result.type === 'AuthExpired') { onAuthExpired(); return; }
-    if (result.type === 'Forbidden') { setUiState({ kind: 'error', message: 'You are not allowed to view situations (403).' }); return; }
-    if (result.type === 'RateLimited') { setUiState({ kind: 'error', message: 'Too many requests (429). Please wait and retry.' }); return; }
+    if (result.type === 'Forbidden') { setUiState({ kind: 'error', message: "Vous n'avez pas l'autorisation de voir les situations (403)." }); return; }
+    if (result.type === 'RateLimited') { setUiState({ kind: 'error', message: 'Trop de requetes (429). Merci de patienter puis reessayer.' }); return; }
     if (result.type === 'Error') { setUiState({ kind: 'error', message: result.message }); return; }
     setUiState({ kind: 'success', situations: result.situations });
     setCurrentPage(1);
@@ -61,7 +70,7 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={Colors.greenPrimary} />
-        <Text style={styles.loadingText}>Loading situations...</Text>
+        <Text style={styles.loadingText}>Chargement des situations...</Text>
       </View>
     );
   }
@@ -73,7 +82,7 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
         <View style={styles.errorCard}>
           <Text style={styles.errorText}>{uiState.message}</Text>
           <TouchableOpacity style={styles.retryBtn} onPress={load}>
-            <Text style={styles.retryBtnText}>Try again</Text>
+            <Text style={styles.retryBtnText}>Reessayer</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -81,13 +90,22 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
   }
 
   const allSituations = uiState.situations;
-  const statusOptions = ['All', ...Array.from(new Set(allSituations.map((s) => s.status.trim()).filter(Boolean)))];
-  const beneficiaireOptions = ['All', ...Array.from(new Set(allSituations.map((s) => s.beneficiaire.trim()).filter(Boolean)))];
+  const canSeeRestrictedFields = canSeeRestrictedSituationFields(currentUserRole);
+  const statusOptions = ['Tous', ...Array.from(new Set(allSituations.map((s) => s.status.trim()).filter(Boolean)))];
+  const beneficiaireOptions = ['Tous', ...Array.from(new Set(allSituations.map((s) => s.beneficiaire.trim()).filter(Boolean)))];
+  const normalizedBeneficiaireQuery = beneficiaireQuery.trim().toLowerCase();
+  const beneficiaireSuggestions = beneficiaireOptions
+    .filter((opt) => {
+      if (!normalizedBeneficiaireQuery) return true;
+      if (opt === 'Tous') return 'tous'.includes(normalizedBeneficiaireQuery);
+      return opt.toLowerCase().includes(normalizedBeneficiaireQuery);
+    })
+    .slice(0, 15);
 
   const filtered = allSituations.filter((item) => {
     const okBenef = !appliedBeneficiaire || item.beneficiaire.toLowerCase().includes(appliedBeneficiaire.toLowerCase());
     const okDate = !appliedDate || item.date.includes(appliedDate);
-    const okStatus = appliedStatus === 'All' || item.status.toLowerCase() === appliedStatus.toLowerCase();
+    const okStatus = appliedStatus === 'Tous' || item.status.toLowerCase() === appliedStatus.toLowerCase();
     return okBenef && okDate && okStatus;
   });
 
@@ -97,7 +115,7 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
   const fromNum = filtered.length === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
   const toNum = Math.min(safePage * ITEMS_PER_PAGE, filtered.length);
 
-  const activeFilters = [appliedBeneficiaire, appliedDate !== '', appliedStatus !== 'All'].filter(Boolean).length;
+  const activeFilters = [appliedBeneficiaire, appliedDate !== '', appliedStatus !== 'Tous'].filter(Boolean).length;
 
   return (
     <View style={styles.container}>
@@ -106,25 +124,27 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
       <View style={styles.filterRow}>
         <TouchableOpacity style={styles.filterBtn} onPress={() => {
           setDraftBeneficiaire(appliedBeneficiaire);
+          setBeneficiaireQuery(appliedBeneficiaire);
+          setBeneficiaireDropdownOpen(false);
           setDraftStatus(appliedStatus);
           setFilterVisible(true);
         }}>
-          <Text style={styles.filterBtnText}>Filter{activeFilters > 0 ? ` (${activeFilters})` : ''}</Text>
+          <Text style={styles.filterBtnText}>Filtrer{activeFilters > 0 ? ` (${activeFilters})` : ''}</Text>
         </TouchableOpacity>
         {activeFilters > 0 && (
           <TouchableOpacity style={styles.clearBtn} onPress={() => {
             setAppliedBeneficiaire('');
             setAppliedDate('');
-            setAppliedStatus('All');
+            setAppliedStatus('Tous');
             setCurrentPage(1);
           }}>
-            <Text style={styles.clearBtnText}>Clear filters</Text>
+            <Text style={styles.clearBtnText}>Effacer les filtres</Text>
           </TouchableOpacity>
         )}
       </View>
 
       <Text style={styles.paginationInfo}>
-        Showing {fromNum}–{toNum} of {filtered.length} (Page {safePage}/{totalPages})
+        Affichage {fromNum}-{toNum} sur {filtered.length} (Page {safePage}/{totalPages})
       </Text>
 
       <FlatList
@@ -137,7 +157,7 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
             onOpenBe={() => fetchAndOpenBeFile(item.id, item.be || item.beUrl, onAuthExpired)}
           />
         )}
-        ListEmptyComponent={<Text style={styles.emptyText}>No situations found</Text>}
+        ListEmptyComponent={<Text style={styles.emptyText}>Aucune situation trouvee</Text>}
         contentContainerStyle={styles.list}
       />
 
@@ -147,7 +167,7 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
           onPress={() => setCurrentPage((p) => Math.max(1, p - 1))}
           disabled={safePage <= 1}
         >
-          <Text style={styles.pageBtnText}>Previous</Text>
+          <Text style={styles.pageBtnText}>Precedent</Text>
         </TouchableOpacity>
         <Text style={styles.pageLabel}>{safePage} / {totalPages}</Text>
         <TouchableOpacity
@@ -155,31 +175,65 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
           onPress={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
           disabled={safePage >= totalPages}
         >
-          <Text style={styles.pageBtnText}>Next</Text>
+          <Text style={styles.pageBtnText}>Suivant</Text>
         </TouchableOpacity>
       </View>
 
       <Modal visible={filterVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Filter</Text>
+            <Text style={styles.modalTitle}>Filtre</Text>
 
             <Text style={styles.filterSectionLabel}>Beneficiaire</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-              {beneficiaireOptions.map((opt) => (
-                <TouchableOpacity
-                  key={opt}
-                  style={[styles.chip, draftBeneficiaire === (opt === 'All' ? '' : opt) && styles.chipActive]}
-                  onPress={() => setDraftBeneficiaire(opt === 'All' ? '' : opt)}
-                >
-                  <Text style={[styles.chipText, draftBeneficiaire === (opt === 'All' ? '' : opt) && styles.chipTextActive]}>
-                    {opt}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <View style={styles.dropdownContainer}>
+              <TextInput
+                style={styles.dropdownInput}
+                value={beneficiaireQuery}
+                onFocus={() => setBeneficiaireDropdownOpen(true)}
+                onChangeText={(text) => {
+                  setBeneficiaireQuery(text);
+                  setDraftBeneficiaire(text.trim());
+                  setBeneficiaireDropdownOpen(true);
+                }}
+                placeholder="Ecrire pour chercher un beneficiaire"
+                placeholderTextColor={Colors.outline}
+              />
+              {isBeneficiaireDropdownOpen && (
+                <View style={styles.dropdownList}>
+                  {beneficiaireSuggestions.length === 0 ? (
+                    <Text style={styles.dropdownEmpty}>Aucune suggestion</Text>
+                  ) : (
+                    beneficiaireSuggestions.map((opt) => {
+                      const isSelected =
+                        (opt === 'Tous' && draftBeneficiaire === '') ||
+                        draftBeneficiaire.toLowerCase() === opt.toLowerCase();
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={[styles.dropdownItem, isSelected && styles.dropdownItemActive]}
+                          onPress={() => {
+                            if (opt === 'Tous') {
+                              setDraftBeneficiaire('');
+                              setBeneficiaireQuery('');
+                            } else {
+                              setDraftBeneficiaire(opt);
+                              setBeneficiaireQuery(opt);
+                            }
+                            setBeneficiaireDropdownOpen(false);
+                          }}
+                        >
+                          <Text style={[styles.dropdownItemText, isSelected && styles.dropdownItemTextActive]}>
+                            {opt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </View>
+              )}
+            </View>
 
-            <Text style={styles.filterSectionLabel}>Status</Text>
+            <Text style={styles.filterSectionLabel}>Statut</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
               {statusOptions.map((opt) => (
                 <TouchableOpacity
@@ -195,21 +249,27 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.clearBtn} onPress={() => {
                 setDraftBeneficiaire('');
-                setDraftStatus('All');
+                setBeneficiaireQuery('');
+                setBeneficiaireDropdownOpen(false);
+                setDraftStatus('Tous');
               }}>
-                <Text style={styles.clearBtnText}>Clear</Text>
+                <Text style={styles.clearBtnText}>Effacer</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.applyBtn} onPress={() => {
                 setAppliedBeneficiaire(draftBeneficiaire);
                 setAppliedStatus(draftStatus);
                 setCurrentPage(1);
                 setFilterVisible(false);
+                setBeneficiaireDropdownOpen(false);
               }}>
-                <Text style={styles.applyBtnText}>Apply</Text>
+                <Text style={styles.applyBtnText}>Appliquer</Text>
               </TouchableOpacity>
             </View>
-            <TouchableOpacity onPress={() => setFilterVisible(false)} style={styles.dismissBtn}>
-              <Text style={styles.dismissBtnText}>Cancel</Text>
+            <TouchableOpacity onPress={() => {
+              setFilterVisible(false);
+              setBeneficiaireDropdownOpen(false);
+            }} style={styles.dismissBtn}>
+              <Text style={styles.dismissBtnText}>Annuler</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -218,26 +278,29 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
       <Modal visible={!!detailsItem} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <ScrollView style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Situation details</Text>
+            <Text style={styles.modalTitle}>Details de la situation</Text>
             {detailsItem && (
               <>
                 <DetailRow label="Beneficiaire" value={detailsItem.beneficiaire} />
-                <DetailRow label="Status" value={detailsItem.status} />
-                <DetailRow label="Date Op" value={detailsItem.dateOp} />
+                <DetailRow label="Statut" value={detailsItem.status} />
                 <DetailRow label="Date Virement" value={detailsItem.dateVirement} />
-                <DetailRow label="BE" value={detailsItem.be} />
                 <DetailRow label="Numero OV" value={detailsItem.numeroOV} />
                 <DetailRow label="Cheque" value={detailsItem.cheque} />
-                <DetailRow label="Montant cheque" value={detailsItem.montantCheque} />
-                <DetailRow label="Budget" value={detailsItem.budget} />
-                <DetailRow label="Rubrique budget" value={detailsItem.rubriqueBudg} />
-                <DetailRow label="Numero Op" value={detailsItem.numeroOp} />
-                <DetailRow label="Montant Op" value={detailsItem.montantOp} />
+                <DetailRow label="Montant OV" value={detailsItem.montantCheque} />
                 <DetailRow label="Objet depense" value={detailsItem.objetDepense} />
-                <DetailRow label="Annee origine" value={detailsItem.anneeOrigine} />
                 <DetailRow label="Projet" value={detailsItem.projet} />
-                <DetailRow label="Title" value={detailsItem.title} />
-                <DetailRow label="Description" value={detailsItem.description} />
+
+                {canSeeRestrictedFields && (
+                  <>
+                    <DetailRow label="Date Op" value={detailsItem.dateOp} />
+                    <DetailRow label="BE" value={detailsItem.be} />
+                    <DetailRow label="Budget" value={detailsItem.budget} />
+                    <DetailRow label="Rubrique budget" value={detailsItem.rubriqueBudg} />
+                    <DetailRow label="Numero Op" value={detailsItem.numeroOp} />
+                    <DetailRow label="Montant Op" value={detailsItem.montantOp} />
+                    <DetailRow label="Annee origine" value={detailsItem.anneeOrigine} />
+                  </>
+                )}
 
                 {isPaidStatus(detailsItem.status) && (detailsItem.be || detailsItem.beUrl) && (
                   <TouchableOpacity
@@ -247,12 +310,12 @@ export default function SituationsScreen({ onAuthExpired }: Props) {
                       fetchAndOpenBeFile(detailsItem.id, detailsItem.be || detailsItem.beUrl, onAuthExpired);
                     }}
                   >
-                    <Text style={styles.applyBtnText}>View/Download BE</Text>
+                    <Text style={styles.applyBtnText}>Voir/Telecharger BE</Text>
                   </TouchableOpacity>
                 )}
 
                 <TouchableOpacity style={[styles.applyBtn, { marginTop: 10, marginBottom: 24 }]} onPress={() => setDetailsItem(null)}>
-                  <Text style={styles.applyBtnText}>Close</Text>
+                  <Text style={styles.applyBtnText}>Fermer</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -277,11 +340,11 @@ function SituationCard({
       <Text style={styles.cardTitle}>{item.title}</Text>
       <Text style={styles.cardSub}>Beneficiaire: {item.beneficiaire}</Text>
       <Text style={styles.cardSub}>{item.description}</Text>
-      <Text style={styles.cardStatus}>Status: {item.status}</Text>
+      <Text style={styles.cardStatus}>Statut: {item.status}</Text>
       <View style={styles.cardActions}>
         {isPaidStatus(item.status) && (item.be || item.beUrl) && (
           <TouchableOpacity style={styles.outlineBtn} onPress={onOpenBe}>
-            <Text style={styles.outlineBtnText}>View/Download BE</Text>
+            <Text style={styles.outlineBtnText}>Voir/Telecharger BE</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity style={styles.detailsBtn} onPress={onDetails}>
@@ -402,6 +465,49 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: Colors.greenPrimary, borderColor: Colors.greenPrimary },
   chipText: { fontSize: 13, color: Colors.onSurface },
   chipTextActive: { color: Colors.white },
+  dropdownContainer: { marginBottom: 6 },
+  dropdownInput: {
+    borderWidth: 1,
+    borderColor: Colors.outline,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === 'ios' ? 12 : 9,
+    fontSize: 14,
+    color: Colors.onSurface,
+    backgroundColor: Colors.white,
+  },
+  dropdownList: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: Colors.outline,
+    borderRadius: 8,
+    backgroundColor: Colors.white,
+    maxHeight: 180,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECECEC',
+  },
+  dropdownItemActive: {
+    backgroundColor: Colors.greenContainer,
+  },
+  dropdownItemText: {
+    fontSize: 13,
+    color: Colors.onSurface,
+  },
+  dropdownItemTextActive: {
+    color: Colors.greenPrimary,
+    fontWeight: '600',
+  },
+  dropdownEmpty: {
+    fontSize: 13,
+    color: Colors.outline,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
   modalActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
   applyBtn: {
     backgroundColor: Colors.greenPrimary,
@@ -417,3 +523,4 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 12, fontWeight: '600', color: Colors.outline },
   detailValue: { fontSize: 14, color: Colors.onSurface },
 });
+

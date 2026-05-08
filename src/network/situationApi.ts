@@ -42,7 +42,7 @@ function firstString(obj: Record<string, any>, keys: string[]): string | null {
 function parseSituation(obj: Record<string, any>, index: number): SituationItem {
   return {
     id: firstString(obj, ['id', '_id']) ?? String(index),
-    beneficiaire: firstString(obj, ['beneficiaire', 'beneficiary', 'name']) ?? 'Unknown',
+    beneficiaire: firstString(obj, ['beneficiaire', 'beneficiary', 'name']) ?? 'Inconnu',
     date: firstString(obj, ['dateOp', 'dateVirement', 'date']) ?? '',
     be: firstString(obj, ['be']) ?? '',
     beUrl: firstString(obj, ['beUrl', 'beURL', 'be_url', 'urlBe', 'urlBE']) ?? '',
@@ -59,8 +59,8 @@ function parseSituation(obj: Record<string, any>, index: number): SituationItem 
     dateVirement: firstString(obj, ['dateVirement']) ?? '',
     projet: firstString(obj, ['projet']) ?? '',
     title: firstString(obj, ['title', 'projet', 'situation', 'name']) ?? `Situation ${index + 1}`,
-    description: firstString(obj, ['objetDepense', 'description', 'details', 'be', 'budget']) ?? 'No description',
-    status: firstString(obj, ['situation', 'status', 'state']) ?? 'Open',
+    description: firstString(obj, ['objetDepense', 'description', 'details', 'be', 'budget']) ?? 'Aucune description',
+    status: firstString(obj, ['situation', 'status', 'state']) ?? 'Ouvert',
   };
 }
 
@@ -91,6 +91,6 @@ export async function fetchSituations(): Promise<SituationResult> {
     if (status === 401) { await clearSession(); return { type: 'AuthExpired' }; }
     if (status === 403) return { type: 'Forbidden' };
     if (status === 429) return { type: 'RateLimited' };
-    return { type: 'Error', message: 'Cannot load situations. Check server connection.' };
+    return { type: 'Error', message: 'Impossible de charger les situations. Verifiez la connexion serveur.' };
   }
 }

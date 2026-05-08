@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  Image,
   TextInput,
   TouchableOpacity,
   StyleSheet,
@@ -29,7 +30,7 @@ export default function LoginScreen({ isAuthenticating, authError, onLoginAttemp
 
   function handleLogin() {
     if (!username.trim() || !password) {
-      setLocalMessage('Username and password are required');
+      setLocalMessage("Le nom d'utilisateur et le mot de passe sont obligatoires");
       return;
     }
     setLocalMessage(null);
@@ -46,15 +47,13 @@ export default function LoginScreen({ isAuthenticating, authError, onLoginAttemp
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.logoContainer}>
-          <View style={styles.logo}>
-            <Text style={styles.logoLetter}>e</Text>
-          </View>
+          <Image source={require('../../assets/logo_a.png')} style={styles.logoImage} resizeMode="contain" />
         </View>
 
-        <Text style={styles.heading}>Login</Text>
+        <Text style={styles.heading}>Connexion</Text>
 
         <View style={styles.field}>
-          <Text style={styles.label}>Username</Text>
+          <Text style={styles.label}>Nom d'utilisateur</Text>
           <TextInput
             style={styles.input}
             value={username}
@@ -65,13 +64,13 @@ export default function LoginScreen({ isAuthenticating, authError, onLoginAttemp
             autoCapitalize="none"
             autoCorrect={false}
             editable={!isAuthenticating}
-            placeholder="Enter username"
+            placeholder="Saisir le nom d'utilisateur"
             placeholderTextColor={Colors.outline}
           />
         </View>
 
         <View style={styles.field}>
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>Mot de passe</Text>
           <View style={styles.passwordRow}>
             <TextInput
               style={[styles.input, styles.passwordInput]}
@@ -82,14 +81,14 @@ export default function LoginScreen({ isAuthenticating, authError, onLoginAttemp
               }}
               secureTextEntry={!passwordVisible}
               editable={!isAuthenticating}
-              placeholder="Enter password"
+              placeholder="Saisir le mot de passe"
               placeholderTextColor={Colors.outline}
             />
             <TouchableOpacity
               onPress={() => setPasswordVisible((v) => !v)}
               style={styles.eyeButton}
             >
-              <Text style={styles.eyeText}>{passwordVisible ? '🙈' : '👁'}</Text>
+              <Text style={styles.eyeText}>{passwordVisible ? 'Masquer' : 'Afficher'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -105,7 +104,7 @@ export default function LoginScreen({ isAuthenticating, authError, onLoginAttemp
           {isAuthenticating ? (
             <ActivityIndicator color={Colors.white} />
           ) : (
-            <Text style={styles.buttonText}>Sign in</Text>
+            <Text style={styles.buttonText}>Se connecter</Text>
           )}
         </TouchableOpacity>
       </ScrollView>
@@ -122,15 +121,10 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   logoContainer: { alignItems: 'center', marginBottom: 24 },
-  logo: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: Colors.greenPrimary,
-    justifyContent: 'center',
-    alignItems: 'center',
+  logoImage: {
+    width: 420,
+    height: 170,
   },
-  logoLetter: { fontSize: 40, fontWeight: 'bold', color: Colors.white },
   heading: {
     fontSize: 26,
     fontWeight: 'bold',
@@ -158,7 +152,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
   },
-  eyeText: { fontSize: 18 },
+  eyeText: { fontSize: 12, color: Colors.greenPrimary, fontWeight: '600' },
   errorText: {
     color: Colors.error,
     fontSize: 13,
@@ -174,3 +168,4 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: Colors.white, fontSize: 16, fontWeight: '600' },
 });
+

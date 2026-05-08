@@ -12,7 +12,7 @@ Originally a native Android/Kotlin/Compose app, it has been fully ported to Reac
 - **Navigation:** React Navigation (Drawer navigator)
 - **HTTP client:** axios with JWT Bearer token interceptor
 - **Token storage:** expo-secure-store (iOS/Android) / localStorage (Web)
-- **Backend API base URL:** `http://172.16.2.35:8080/` (in `src/constants/api.ts`)
+- **Backend API base URL:** `http://172.16.2.40:8080/` (in `src/constants/api.ts`)
 
 ## Project Structure
 

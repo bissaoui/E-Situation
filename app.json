@@ -20,7 +20,8 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFBF4"
       },
-      "package": "com.andzoa.app"
+      "package": "com.andzoa.app",
+      "usesCleartextTraffic": true
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -28,7 +29,13 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-font"
-    ]
+      "expo-font",
+      "./plugins/with-android-cleartext"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "fe8ad325-4190-4100-a532-b7967e27c0fc"
+      }
+    }
   }
 }

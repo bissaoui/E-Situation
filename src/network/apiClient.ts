@@ -1,11 +1,12 @@
 import axios, { AxiosInstance } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { API_BASE_URL } from '../constants/api';
+import { API_BASE_URL, API_BASE_URL_CANDIDATES } from '../constants/api';
 
 const KEY_USERNAME = 'username';
 const KEY_ACCESS_TOKEN = 'access_token';
 const KEY_EXPIRY_EPOCH_MS = 'expiry_epoch_ms';
+const KEY_ROLE = 'role';
 
 async function secureGet(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
@@ -33,19 +34,22 @@ async function secureDelete(key: string): Promise<void> {
 export async function saveSession(
   username: string,
   accessToken: string,
-  expiresInSeconds: number | null
+  expiresInSeconds: number | null,
+  role: string | null
 ): Promise<void> {
   const ttl = !expiresInSeconds || expiresInSeconds <= 0 ? 3600 : expiresInSeconds;
   const expiryEpochMs = Date.now() + ttl * 1000;
   await secureSet(KEY_USERNAME, username);
   await secureSet(KEY_ACCESS_TOKEN, accessToken);
   await secureSet(KEY_EXPIRY_EPOCH_MS, String(expiryEpochMs));
+  await secureSet(KEY_ROLE, role ?? '');
 }
 
 export async function clearSession(): Promise<void> {
   await secureDelete(KEY_USERNAME);
   await secureDelete(KEY_ACCESS_TOKEN);
   await secureDelete(KEY_EXPIRY_EPOCH_MS);
+  await secureDelete(KEY_ROLE);
 }
 
 export async function getAccessTokenIfValid(): Promise<string | null> {
@@ -63,13 +67,32 @@ export async function getStoredUsername(): Promise<string> {
   return (await secureGet(KEY_USERNAME)) ?? '';
 }
 
+export async function getStoredRole(): Promise<string> {
+  return (await secureGet(KEY_ROLE)) ?? '';
+}
+
 let _axiosInstance: AxiosInstance | null = null;
+let _apiBaseUrl: string = API_BASE_URL;
+
+export function getApiBaseUrl(): string {
+  return _apiBaseUrl;
+}
+
+export function getApiBaseUrlCandidates(): readonly string[] {
+  return API_BASE_URL_CANDIDATES;
+}
+
+export function setApiBaseUrl(url: string): void {
+  if (!url || url === _apiBaseUrl) return;
+  _apiBaseUrl = url;
+  _axiosInstance = null;
+}
 
 export function getAxiosInstance(): AxiosInstance {
   if (_axiosInstance) return _axiosInstance;
 
   _axiosInstance = axios.create({
-    baseURL: API_BASE_URL,
+    baseURL: _apiBaseUrl,
     timeout: 15000,
   });
 

@@ -1,8 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, Animated, StyleSheet, Dimensions } from 'react-native';
+import { View, Image, Animated, StyleSheet } from 'react-native';
 import { Colors } from '../theme/colors';
-
-const { width } = Dimensions.get('window');
 
 export default function SplashScreen() {
   const scale = useRef(new Animated.Value(0.97)).current;
@@ -28,11 +26,8 @@ export default function SplashScreen() {
     <View style={styles.container}>
       <View style={styles.center}>
         <Animated.View style={[styles.logoContainer, { transform: [{ scale }] }]}>
-          <View style={styles.logoPlaceholder}>
-            <Text style={styles.logoLetter}>e</Text>
-          </View>
+          <Image source={require('../../assets/logo_a.png')} style={styles.logoImage} resizeMode="contain" />
         </Animated.View>
-        <Text style={styles.title}>e-situation</Text>
       </View>
     </View>
   );
@@ -49,25 +44,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoContainer: {
-    marginBottom: 16,
+    marginBottom: 8,
   },
-  logoPlaceholder: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: Colors.greenPrimary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoLetter: {
-    fontSize: 64,
-    fontWeight: 'bold',
-    color: Colors.white,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: Colors.greenPrimary,
-    marginTop: 8,
+  logoImage: {
+    width: 460,
+    height: 190,
   },
 });

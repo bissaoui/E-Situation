@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
@@ -13,6 +14,7 @@ import { Colors } from '../theme/colors';
 import {
   hasValidSession,
   getStoredUsername,
+  getStoredRole,
   clearSession,
 } from '../network/apiClient';
 import { login, logout } from '../network/authApi';
@@ -42,27 +44,26 @@ function CustomDrawerContent(
   return (
     <DrawerContentScrollView {...props} contentContainerStyle={styles.drawerScroll}>
       <View style={styles.drawerHeader}>
-        <View style={styles.drawerAvatar}>
-          <Text style={styles.drawerAvatarText}>e</Text>
-        </View>
+        <Image source={require('../../assets/logo_a.png')} style={styles.drawerLogo} resizeMode="contain" />
         <Text style={styles.drawerUsername}>{username}</Text>
       </View>
 
       {(['Home', 'Situations', 'Settings'] as const).map((name) => {
         const active = currentRouteName === name;
+        const label = name === 'Home' ? 'Accueil' : name === 'Situations' ? 'Situations' : 'Parametres';
         return (
           <TouchableOpacity
             key={name}
             style={[styles.drawerItem, active && styles.drawerItemActive]}
             onPress={() => navigation.navigate(name)}
           >
-            <Text style={[styles.drawerItemText, active && styles.drawerItemTextActive]}>{name}</Text>
+            <Text style={[styles.drawerItemText, active && styles.drawerItemTextActive]}>{label}</Text>
           </TouchableOpacity>
         );
       })}
 
       <TouchableOpacity style={styles.drawerItem} onPress={onLogout}>
-        <Text style={[styles.drawerItemText, { color: Colors.error }]}>Logout</Text>
+        <Text style={[styles.drawerItemText, { color: Colors.error }]}>Deconnexion</Text>
       </TouchableOpacity>
     </DrawerContentScrollView>
   );
@@ -72,8 +73,19 @@ export default function AppNavigator() {
   const [showSplash, setShowSplash] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [username, setUsername] = useState('');
+  const [role, setRole] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+  const inferRoleFromUsername = useCallback((input: string): string => {
+    const u = (input || '').trim().toUpperCase();
+    if (u === 'ADMIN') return 'ROLE_ADMIN';
+    if (u === 'DG') return 'ROLE_DG';
+    if (u === 'DAF') return 'ROLE_DAF';
+    if (u === 'DDZA') return 'ROLE_DDZA';
+    if (u === 'DDZO') return 'ROLE_DDZO';
+    return '';
+  }, []);
 
   useEffect(() => {
     const init = async () => {
@@ -81,13 +93,15 @@ export default function AppNavigator() {
       const valid = await hasValidSession();
       if (valid) {
         const u = await getStoredUsername();
+        const r = await getStoredRole();
         setUsername(u);
+        setRole(r || inferRoleFromUsername(u));
         setIsLoggedIn(true);
       }
       setShowSplash(false);
     };
     init();
-  }, []);
+  }, [inferRoleFromUsername]);
 
   const handleLogin = useCallback(async (u: string, p: string) => {
     setIsAuthenticating(true);
@@ -95,21 +109,23 @@ export default function AppNavigator() {
     const result = await login(u, p);
     setIsAuthenticating(false);
     if (result.type === 'Success') {
-      setUsername(u);
+      setUsername(result.username);
+      setRole(result.role || inferRoleFromUsername(result.username));
       setIsLoggedIn(true);
     } else if (result.type === 'InvalidCredentials') {
-      setAuthError('Invalid username or password');
+      setAuthError("Nom d'utilisateur ou mot de passe invalide");
     } else if (result.type === 'RateLimited') {
-      setAuthError('Too many requests. Please wait and retry.');
+      setAuthError('Trop de requetes. Merci de patienter puis reessayer.');
     } else {
       setAuthError(result.message);
     }
-  }, []);
+  }, [inferRoleFromUsername]);
 
   const handleLogout = useCallback(async () => {
     await logout();
     setIsLoggedIn(false);
     setUsername('');
+    setRole('');
     setAuthError(null);
   }, []);
 
@@ -117,7 +133,8 @@ export default function AppNavigator() {
     await clearSession();
     setIsLoggedIn(false);
     setUsername('');
-    setAuthError('Session expired. Please log in again.');
+    setRole('');
+    setAuthError('Session expiree. Merci de vous reconnecter.');
   }, []);
 
   if (showSplash) return <SplashScreen />;
@@ -146,14 +163,14 @@ export default function AppNavigator() {
             drawerStyle: { backgroundColor: Colors.lightBackground },
           }}
         >
-          <Drawer.Screen name="Home">
-            {() => <HomeScreen username={username} />}
+          <Drawer.Screen name="Home" options={{ title: 'Accueil' }}>
+            {() => <HomeScreen username={username} onAuthExpired={handleAuthExpired} />}
           </Drawer.Screen>
-          <Drawer.Screen name="Situations">
-            {() => <SituationsScreen onAuthExpired={handleAuthExpired} />}
+          <Drawer.Screen name="Situations" options={{ title: 'Situations' }}>
+            {() => <SituationsScreen onAuthExpired={handleAuthExpired} currentUserRole={role} />}
           </Drawer.Screen>
-          <Drawer.Screen name="Settings">
-            {() => <SettingsScreen />}
+          <Drawer.Screen name="Settings" options={{ title: 'Parametres' }}>
+            {() => <SettingsScreen onAuthExpired={handleAuthExpired} />}
           </Drawer.Screen>
         </Drawer.Navigator>
       </NavigationContainer>
@@ -168,17 +185,13 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 40,
     marginBottom: 8,
-  },
-  drawerAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.white,
-    justifyContent: 'center',
     alignItems: 'center',
+  },
+  drawerLogo: {
+    width: 260,
+    height: 105,
     marginBottom: 10,
   },
-  drawerAvatarText: { fontSize: 28, fontWeight: 'bold', color: Colors.greenPrimary },
   drawerUsername: { fontSize: 16, color: Colors.white, fontWeight: '600' },
   drawerItem: {
     paddingHorizontal: 20,

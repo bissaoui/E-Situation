@@ -188,7 +188,7 @@ function buildHtml() {
     </div>
     <div class="info-card">
       <h3>Backend API</h3>
-      <code>172.16.2.35:8080</code>
+      <code>172.16.2.40:8080</code>
     </div>
   </div>
 
