@@ -45,3 +45,19 @@ $env:EXPO_PUBLIC_VOICE_WS_URL="ws://YOUR_PC_LOCAL_IP:8000/ws"
 ```
 
 Use `wss://` in production and turn Android cleartext traffic back off.
+
+## Render notes
+
+For Render or other small CPU instances, prefer:
+
+```text
+WHISPER_MODEL=tiny
+WHISPER_DEVICE=cpu
+WHISPER_COMPUTE_TYPE=int8
+```
+
+The `base` model can be too heavy for small instances and may cause the WebSocket to close
+during transcription if the process runs out of resources.
+
+If you deploy only dictation, the `/ws` transcription flow can work without a public Ollama server.
+For conversation mode, `OLLAMA_URL` must point to a reachable public service and not `localhost`.

@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import logging
 from contextlib import suppress
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -14,6 +15,7 @@ settings = get_settings()
 app = FastAPI(title="E-Situation Realtime Voice Assistant")
 transcriber = FasterWhisperTranscriber(settings)
 ollama_client = OllamaClient(settings)
+logger = logging.getLogger(__name__)
 
 
 @app.get("/health")
@@ -103,7 +105,17 @@ class VoiceSession:
                 continue
 
             pcm = self.buffer.snapshot(max_seconds=settings.max_window_seconds)
-            text = await transcriber.transcribe_pcm(pcm, language=self.language)
+            try:
+                text = await transcriber.transcribe_pcm(pcm, language=self.language)
+            except Exception:
+                logger.exception("Interim transcription failed")
+                self.active = False
+                self.buffer.clear()
+                await self._send_error(
+                    "Transcription indisponible sur le serveur. Verifiez le modele Whisper configure et les ressources Render."
+                )
+                continue
+
             if text and text != self.last_interim:
                 self.last_interim = text
                 await self.websocket.send_json({
@@ -118,7 +130,16 @@ class VoiceSession:
             return
 
         await self._send_state("processing", "Transcription en cours...")
-        text = await transcriber.transcribe_pcm(self.buffer.snapshot(), language=self.language)
+        try:
+            text = await transcriber.transcribe_pcm(self.buffer.snapshot(), language=self.language)
+        except Exception:
+            logger.exception("Final transcription failed")
+            self.buffer.clear()
+            await self._send_error(
+                "Transcription indisponible sur le serveur. Essayez WHISPER_MODEL=tiny sur Render puis redeployez."
+            )
+            return
+
         self.buffer.clear()
 
         if not text:
