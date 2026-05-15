@@ -5,7 +5,6 @@ import {
   Image,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
 import { createDrawerNavigator, DrawerContentScrollView, DrawerContentComponentProps } from '@react-navigation/drawer';
 import { NavigationContainer } from '@react-navigation/native';
@@ -17,16 +16,20 @@ import {
   getStoredRole,
   clearSession,
 } from '../network/apiClient';
-import { login, logout } from '../network/authApi';
+import { completeMfaSetup, getMfaSetup, login, logout } from '../network/authApi';
 import SplashScreen from '../screens/SplashScreen';
 import LoginScreen from '../screens/LoginScreen';
 import HomeScreen from '../screens/HomeScreen';
 import SituationsScreen from '../screens/SituationsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import VoiceAssistantScreen from '../screens/VoiceAssistantScreen';
+import AdminUsersScreen from '../screens/AdminUsersScreen';
 
 type DrawerParamList = {
   Home: undefined;
   Situations: undefined;
+  AdminUsers: undefined;
+  VoiceAssistant: undefined;
   Settings: undefined;
 };
 
@@ -35,11 +38,19 @@ const Drawer = createDrawerNavigator<DrawerParamList>();
 function CustomDrawerContent(
   props: DrawerContentComponentProps & {
     username: string;
+    currentUserRole: string;
     onLogout: () => void;
   }
 ) {
-  const { state, navigation, username, onLogout } = props;
+  const { state, navigation, username, currentUserRole, onLogout } = props;
   const currentRouteName = state.routeNames[state.index];
+  const canManageUsers = (currentUserRole || '').trim().toUpperCase().replace(/^ROLE_/, '') === 'ADMIN';
+  const drawerItems: Array<{ name: keyof DrawerParamList; label: string }> = [
+    { name: 'Home', label: 'Accueil' },
+    { name: 'Situations', label: 'Situations' },
+    ...(canManageUsers ? [{ name: 'AdminUsers' as const, label: 'Utilisateurs' }] : []),
+    { name: 'Settings', label: 'Parametres' },
+  ];
 
   return (
     <DrawerContentScrollView {...props} contentContainerStyle={styles.drawerScroll}>
@@ -48,9 +59,8 @@ function CustomDrawerContent(
         <Text style={styles.drawerUsername}>{username}</Text>
       </View>
 
-      {(['Home', 'Situations', 'Settings'] as const).map((name) => {
+      {drawerItems.map(({ name, label }) => {
         const active = currentRouteName === name;
-        const label = name === 'Home' ? 'Accueil' : name === 'Situations' ? 'Situations' : 'Parametres';
         return (
           <TouchableOpacity
             key={name}
@@ -76,6 +86,7 @@ export default function AppNavigator() {
   const [role, setRole] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [mfaSetup, setMfaSetup] = useState<{ secret: string; otpauthUri: string; qrSvg: string | null } | null>(null);
 
   const inferRoleFromUsername = useCallback((input: string): string => {
     const u = (input || '').trim().toUpperCase();
@@ -103,16 +114,47 @@ export default function AppNavigator() {
     init();
   }, [inferRoleFromUsername]);
 
-  const handleLogin = useCallback(async (u: string, p: string) => {
+  const handleLogin = useCallback(async (u: string, p: string, otpCode: string) => {
     setIsAuthenticating(true);
     setAuthError(null);
-    const result = await login(u, p);
-    setIsAuthenticating(false);
+
+    const result = await login(u, p, otpCode);
     if (result.type === 'Success') {
+      setIsAuthenticating(false);
+      setMfaSetup(null);
       setUsername(result.username);
       setRole(result.role || inferRoleFromUsername(result.username));
       setIsLoggedIn(true);
-    } else if (result.type === 'InvalidCredentials') {
+      return;
+    }
+
+    if (result.type === 'MfaRequired') {
+      setIsAuthenticating(false);
+      setAuthError(result.message);
+      return;
+    }
+
+    if (result.type === 'MfaSetupRequired') {
+      const setupResult = await getMfaSetup();
+      setIsAuthenticating(false);
+      if (setupResult.type === 'Success') {
+        setMfaSetup({
+          secret: setupResult.secret,
+          otpauthUri: setupResult.otpauthUri,
+          qrSvg: setupResult.qrSvg,
+        });
+        setAuthError(result.message);
+      } else if (setupResult.type === 'AuthExpired') {
+        await clearSession();
+        setAuthError('Session MFA expiree. Merci de vous reconnecter.');
+      } else {
+        setAuthError(setupResult.message);
+      }
+      return;
+    }
+
+    setIsAuthenticating(false);
+    if (result.type === 'InvalidCredentials') {
       setAuthError("Nom d'utilisateur ou mot de passe invalide");
     } else if (result.type === 'RateLimited') {
       setAuthError('Trop de requetes. Merci de patienter puis reessayer.');
@@ -121,12 +163,42 @@ export default function AppNavigator() {
     }
   }, [inferRoleFromUsername]);
 
+  const handleCompleteMfaSetup = useCallback(async (otpCode: string) => {
+    setIsAuthenticating(true);
+    setAuthError(null);
+    const result = await completeMfaSetup(otpCode);
+    setIsAuthenticating(false);
+
+    if (result.type === 'Success') {
+      setMfaSetup(null);
+      setUsername(result.username);
+      setRole(result.role || inferRoleFromUsername(result.username));
+      setIsLoggedIn(true);
+      return;
+    }
+
+    if (result.type === 'InvalidCredentials') {
+      setAuthError('Session MFA invalide. Merci de vous reconnecter.');
+      setMfaSetup(null);
+      await clearSession();
+      return;
+    }
+
+    if (result.type === 'RateLimited') {
+      setAuthError('Trop de requetes. Merci de patienter puis reessayer.');
+      return;
+    }
+
+    setAuthError(result.message);
+  }, [inferRoleFromUsername]);
+
   const handleLogout = useCallback(async () => {
     await logout();
     setIsLoggedIn(false);
     setUsername('');
     setRole('');
     setAuthError(null);
+    setMfaSetup(null);
   }, []);
 
   const handleAuthExpired = useCallback(async () => {
@@ -134,6 +206,7 @@ export default function AppNavigator() {
     setIsLoggedIn(false);
     setUsername('');
     setRole('');
+    setMfaSetup(null);
     setAuthError('Session expiree. Merci de vous reconnecter.');
   }, []);
 
@@ -144,7 +217,9 @@ export default function AppNavigator() {
       <LoginScreen
         isAuthenticating={isAuthenticating}
         authError={authError}
+        mfaSetup={mfaSetup}
         onLoginAttempt={handleLogin}
+        onCompleteMfaSetup={handleCompleteMfaSetup}
       />
     );
   }
@@ -154,7 +229,12 @@ export default function AppNavigator() {
       <NavigationContainer>
         <Drawer.Navigator
           drawerContent={(props) => (
-            <CustomDrawerContent {...props} username={username} onLogout={handleLogout} />
+            <CustomDrawerContent
+              {...props}
+              username={username}
+              currentUserRole={role}
+              onLogout={handleLogout}
+            />
           )}
           screenOptions={{
             headerStyle: { backgroundColor: Colors.greenPrimary },
@@ -168,6 +248,14 @@ export default function AppNavigator() {
           </Drawer.Screen>
           <Drawer.Screen name="Situations" options={{ title: 'Situations' }}>
             {() => <SituationsScreen onAuthExpired={handleAuthExpired} currentUserRole={role} />}
+          </Drawer.Screen>
+          {role.trim().toUpperCase().replace(/^ROLE_/, '') === 'ADMIN' && (
+            <Drawer.Screen name="AdminUsers" options={{ title: 'Utilisateurs' }}>
+              {() => <AdminUsersScreen onAuthExpired={handleAuthExpired} currentUserRole={role} />}
+            </Drawer.Screen>
+          )}
+          <Drawer.Screen name="VoiceAssistant" options={{ title: 'Assistant vocal' }}>
+            {() => <VoiceAssistantScreen />}
           </Drawer.Screen>
           <Drawer.Screen name="Settings" options={{ title: 'Parametres' }}>
             {() => <SettingsScreen onAuthExpired={handleAuthExpired} />}

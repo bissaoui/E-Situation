@@ -29,6 +29,9 @@ interface BackendApi {
     @GET("api/situations")
     suspend fun getSituations(): retrofit2.Response<JsonElement>
 
+    @GET("api/situations/kpi/status")
+    suspend fun getStatusKpi(): retrofit2.Response<StatusKpiResponseBody>
+
     @Streaming
     @GET("api/be-files/situation/{id}")
     suspend fun getBeFileBySituation(

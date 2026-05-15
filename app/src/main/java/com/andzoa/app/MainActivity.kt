@@ -157,9 +157,9 @@ class MainActivity : ComponentActivity() {
                                     title = {
                                         Text(
                                             when (selectedPage) {
-                                                DrawerPage.HOME -> "Home"
+                                                DrawerPage.HOME -> "Accueil"
                                                 DrawerPage.SITUATIONS -> "Situations"
-                                                DrawerPage.SETTINGS -> "Settings"
+                                                DrawerPage.SETTINGS -> "Parametres"
                                             }
                                         )
                                     },
@@ -175,7 +175,14 @@ class MainActivity : ComponentActivity() {
                                 DrawerPage.HOME -> {
                                     HomeScreen(
                                         modifier = Modifier.padding(innerPadding),
-                                        username = username
+                                        username = username,
+                                        onAuthExpired = {
+                                            AuthApi.logout()
+                                            isLoggedIn = false
+                                            username = ""
+                                            authError = "Session expiree. Merci de vous reconnecter."
+                                            selectedPage = DrawerPage.HOME
+                                        }
                                     )
                                 }
 
@@ -244,7 +251,7 @@ private fun AppDrawer(
         Spacer(modifier = Modifier.height(8.dp))
 
         NavigationDrawerItem(
-            label = { Text("Home") },
+            label = { Text("Accueil") },
             selected = selectedPage == DrawerPage.HOME,
             onClick = { onSelectPage(DrawerPage.HOME) },
             icon = { Icon(Icons.Filled.Home, contentDescription = null) },
@@ -260,7 +267,7 @@ private fun AppDrawer(
         )
 
         NavigationDrawerItem(
-            label = { Text("Settings") },
+            label = { Text("Parametres") },
             selected = selectedPage == DrawerPage.SETTINGS,
             onClick = { onSelectPage(DrawerPage.SETTINGS) },
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
@@ -268,7 +275,7 @@ private fun AppDrawer(
         )
 
         NavigationDrawerItem(
-            label = { Text("Logout") },
+            label = { Text("Deconnexion") },
             selected = false,
             onClick = onLogout,
             icon = { Icon(Icons.Filled.Logout, contentDescription = null) },

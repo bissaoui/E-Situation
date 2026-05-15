@@ -12,4 +12,9 @@
 /captures
 .externalNativeBuild
 .cxx
+node_modules/
 local.properties
+keystore.properties
+/keystore
+/*.jks
+/*.keystore

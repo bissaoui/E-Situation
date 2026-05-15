@@ -84,7 +84,7 @@ export async function fetchSituations(): Promise<SituationResult> {
 
   try {
     const api = getAxiosInstance();
-    const response = await api.get('api/situations');
+    const response = await api.get('api/v1/situations');
     return { type: 'Success', situations: parseSituations(response.data) };
   } catch (error: any) {
     const status = error?.response?.status;

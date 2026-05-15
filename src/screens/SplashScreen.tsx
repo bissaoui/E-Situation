@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Image, Animated, StyleSheet } from 'react-native';
+import { View, Image, Animated, StyleSheet, Platform } from 'react-native';
 import { Colors } from '../theme/colors';
 
 export default function SplashScreen() {
@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   logoImage: {
-    width: 460,
-    height: 190,
+    width: Platform.OS === 'web' ? 340 : 260,
+    height: Platform.OS === 'web' ? 140 : 105,
   },
 });

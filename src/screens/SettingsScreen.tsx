@@ -8,14 +8,25 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   ScrollView,
+  Linking,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { Colors } from '../theme/colors';
 import { InputSecurity } from '../utils/inputSecurity';
-import { changePassword } from '../network/accountApi';
+import {
+  acknowledgePrivacy,
+  changePassword,
+  exportMyData,
+  requestDeletion,
+} from '../network/accountApi';
+import { getApiBaseUrl } from '../network/apiClient';
 
 interface Props {
   onAuthExpired: () => void;
 }
+
+const PRIVACY_NOTICE_VERSION = '2026-05';
 
 export default function SettingsScreen({ onAuthExpired }: Props) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -25,6 +36,7 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -32,8 +44,8 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
     return (
       !loading &&
       currentPassword.length > 0 &&
-      newPassword.length >= 8 &&
-      confirmPassword.length >= 8
+      newPassword.length >= 12 &&
+      confirmPassword.length >= 12
     );
   }, [loading, currentPassword, newPassword, confirmPassword]);
 
@@ -45,8 +57,12 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
       setErrorMessage('Tous les champs sont obligatoires.');
       return;
     }
-    if (newPassword.length < 8) {
-      setErrorMessage('Le nouveau mot de passe doit contenir au moins 8 caracteres.');
+    if (newPassword.length < 12) {
+      setErrorMessage('Le nouveau mot de passe doit contenir au moins 12 caracteres.');
+      return;
+    }
+    if (!InputSecurity.isStrongPassword(newPassword)) {
+      setErrorMessage('Le mot de passe doit contenir majuscules, minuscules, chiffres et symbole.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -84,12 +100,151 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
     setShowConfirm(false);
   }
 
+  async function openPrivacyNotice() {
+    setErrorMessage(null);
+    const url = `${getApiBaseUrl().replace(/\/$/, '')}/privacy`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setErrorMessage("Impossible d'ouvrir la notice de confidentialite.");
+    }
+  }
+
+  async function handleAcknowledgePrivacy() {
+    setActionLoading('privacy');
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    const result = await acknowledgePrivacy(PRIVACY_NOTICE_VERSION);
+    setActionLoading(null);
+    if (result.type === 'AuthExpired') {
+      onAuthExpired();
+      return;
+    }
+    if (result.type === 'Error') {
+      setErrorMessage(result.message);
+      return;
+    }
+    setSuccessMessage('Notice de confidentialite accusee avec succes.');
+  }
+
+  async function handleDeletionRequest() {
+    setActionLoading('delete');
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    const result = await requestDeletion('');
+    setActionLoading(null);
+    if (result.type === 'AuthExpired') {
+      onAuthExpired();
+      return;
+    }
+    if (result.type === 'Error') {
+      setErrorMessage(result.message);
+      return;
+    }
+    setSuccessMessage('Votre demande de suppression a ete enregistree.');
+  }
+
+  async function handleExportMyData() {
+    setActionLoading('export');
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    const result = await exportMyData();
+    setActionLoading(null);
+    if (result.type === 'AuthExpired') {
+      onAuthExpired();
+      return;
+    }
+    if (result.type === 'Error') {
+      setErrorMessage(result.message);
+      return;
+    }
+
+    const payload = JSON.stringify(result.data, null, 2);
+    const filename = `my-data-${Date.now()}.json`;
+
+    try {
+      if (Platform.OS === 'web') {
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        URL.revokeObjectURL(url);
+      } else {
+        const fileUri = `${FileSystem.cacheDirectory || ''}${filename}`;
+        await FileSystem.writeAsStringAsync(fileUri, payload, {
+          encoding: FileSystem.EncodingType.UTF8,
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(fileUri, { mimeType: 'application/json' });
+        }
+      }
+      setSuccessMessage('Export de vos donnees cree avec succes.');
+    } catch {
+      setErrorMessage("Impossible d'exporter vos donnees localement.");
+    }
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.heading}>Parametres</Text>
 
       <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Confidentialite et droits</Text>
+        <Text style={styles.helperText}>
+          Vous pouvez consulter la notice de confidentialite, enregistrer votre lecture,
+          exporter vos donnees de compte et envoyer une demande de suppression.
+        </Text>
+
+        <TouchableOpacity style={styles.secondaryButton} onPress={openPrivacyNotice}>
+          <Text style={styles.secondaryButtonText}>Voir la notice de confidentialite</Text>
+        </TouchableOpacity>
+{/* 
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={handleAcknowledgePrivacy}
+          disabled={actionLoading === 'privacy'}
+        >
+          {actionLoading === 'privacy' ? (
+            <ActivityIndicator color={Colors.greenPrimary} />
+          ) : (
+            <Text style={styles.secondaryButtonText}>Accuser reception de la notice</Text>
+          )}
+        </TouchableOpacity> */}
+
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={handleExportMyData}
+          disabled={actionLoading === 'export'}
+        >
+          {actionLoading === 'export' ? (
+            <ActivityIndicator color={Colors.greenPrimary} />
+          ) : (
+            <Text style={styles.secondaryButtonText}>Exporter mes donnees</Text>
+          )}
+        </TouchableOpacity>
+
+        {/* <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={handleDeletionRequest}
+          disabled={actionLoading === 'delete'}
+        >
+          {actionLoading === 'delete' ? (
+            <ActivityIndicator color={Colors.greenPrimary} />
+          ) : (
+            <Text style={styles.secondaryButtonText}>Demander la suppression</Text>
+          )}
+        </TouchableOpacity> */}
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.sectionTitle}>Changer le mot de passe</Text>
+        <Text style={styles.helperText}>
+          Minimum 12 caracteres avec majuscule, minuscule, chiffre et symbole.
+        </Text>
 
         <View style={styles.field}>
           <Text style={styles.label}>Mot de passe actuel</Text>
@@ -102,6 +257,8 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
                 setErrorMessage(null);
                 setSuccessMessage(null);
               }}
+              autoCapitalize="none"
+              autoCorrect={false}
               secureTextEntry={!showCurrent}
               editable={!loading}
               placeholder="Saisir le mot de passe actuel"
@@ -128,9 +285,11 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
                 setErrorMessage(null);
                 setSuccessMessage(null);
               }}
+              autoCapitalize="none"
+              autoCorrect={false}
               secureTextEntry={!showNew}
               editable={!loading}
-              placeholder="Au moins 8 caracteres"
+              placeholder="Au moins 12 caracteres"
               placeholderTextColor={Colors.outline}
             />
             <TouchableOpacity
@@ -154,6 +313,8 @@ export default function SettingsScreen({ onAuthExpired }: Props) {
                 setErrorMessage(null);
                 setSuccessMessage(null);
               }}
+              autoCapitalize="none"
+              autoCorrect={false}
               secureTextEntry={!showConfirm}
               editable={!loading}
               placeholder="Resaisir le nouveau mot de passe"
@@ -213,6 +374,11 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     color: Colors.onSurface,
+    marginBottom: 8,
+  },
+  helperText: {
+    color: Colors.onSurface,
+    fontSize: 13,
     marginBottom: 12,
   },
   field: {
@@ -253,6 +419,21 @@ const styles = StyleSheet.create({
     color: Colors.greenPrimary,
     fontWeight: '600',
     fontSize: 12,
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: Colors.greenPrimary,
+    borderRadius: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    alignItems: 'center',
+    backgroundColor: Colors.white,
+  },
+  secondaryButtonText: {
+    color: Colors.greenPrimary,
+    fontWeight: '700',
+    fontSize: 13,
   },
   submitButton: {
     backgroundColor: Colors.greenPrimary,

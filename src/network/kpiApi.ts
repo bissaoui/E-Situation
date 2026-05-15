@@ -69,7 +69,7 @@ export async function fetchStatusKpi(): Promise<StatusKpiResult> {
 
   try {
     const api = getAxiosInstance();
-    const response = await api.get('api/situations/kpi/status');
+    const response = await api.get('api/v1/situations/kpi/status');
     return { type: 'Success', kpi: parseStatusKpi(response.data) };
   } catch (error: any) {
     const status = error?.response?.status;
